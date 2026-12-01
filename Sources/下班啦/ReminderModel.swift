@@ -9,6 +9,14 @@ enum ReminderKind: String, CaseIterable, Hashable {
     case egg
     case offWork
 
+    var captions: CopyDeck<String> {
+        switch self {
+        case .water: return PlayfulCopy.waterReminder
+        case .egg: return PlayfulCopy.restReminder
+        case .offWork: return PlayfulCopy.offReminder
+        }
+    }
+
     var folderName: String {
         switch self {
         case .water: return "喝水"
@@ -247,7 +255,7 @@ final class ReminderModel: ObservableObject {
     /// - force：强制替换当前气泡（预览、下班动画顶替常驻喝水）
     /// - loop：常驻循环播放
     /// - onDismiss：气泡收回时回调
-    var present: ((_ url: URL, _ force: Bool, _ loop: Bool, _ actions: BubbleActions?, _ onDismiss: (() -> Void)?) -> Bool)?
+    var present: ((_ url: URL, _ kind: ReminderKind, _ force: Bool, _ loop: Bool, _ actions: BubbleActions?, _ onDismiss: (() -> Void)?) -> Bool)?
     /// 轮回随机挑一个视频，可替换以便测试
     lazy var videoProvider: (ReminderKind) -> URL? = { [weak self] kind in self?.pickVideo(kind) }
 
@@ -380,12 +388,12 @@ final class ReminderModel: ObservableObject {
     /// 设置面板里的「预览」：立即播放一个，替换正在播的气泡
     func preview(_ kind: ReminderKind) {
         guard let url = videoProvider(kind) else { return }
-        preview(url)
+        preview(url, kind: kind)
     }
 
-    func preview(_ url: URL) {
+    func preview(_ url: URL, kind: ReminderKind) {
         // 单项预览直接使用所点素材，也允许预览尚未勾选的动画。
-        _ = present?(url, true, false, nil, nil)
+        _ = present?(url, kind, true, false, nil, nil)
     }
 
     // MARK: - 调度
@@ -446,17 +454,17 @@ final class ReminderModel: ObservableObject {
     private func fire(_ kind: ReminderKind, force: Bool = false) -> Bool {
         // 没有视频就当作已提醒，避免每秒重试
         guard let url = videoProvider(kind) else { return true }
-        return present?(url, force, false, nil, nil) ?? false
+        return present?(url, kind, force, false, nil, nil) ?? false
     }
 
     /// 喝水：开了常驻就循环播放，并在关闭时重新计时
     private func fireWater() -> Bool {
         guard let url = videoProvider(.water) else { return true }
-        guard waterSticky else { return present?(url, false, false, nil, nil) ?? false }
+        guard waterSticky else { return present?(url, .water, false, false, nil, nil) ?? false }
         let actions = BubbleActions(primaryTitle: "我喝啦", secondaryTitle: "还不渴") { [weak self] accepted in
             self?.respondToWater(accepted ? .completed : .deferred)
         }
-        let shown = present?(url, false, true, actions, { [weak self] in self?.stickyWaterClosed() }) ?? false
+        let shown = present?(url, .water, false, true, actions, { [weak self] in self?.stickyWaterClosed() }) ?? false
         if shown {
             stickyWaterShowing = true
             activityStore.record(kind: .water, action: .prompted)

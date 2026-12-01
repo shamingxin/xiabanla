@@ -581,12 +581,18 @@ final class WorkTimerModel: ObservableObject {
     /// 格式化剩余时间为 HH:mm:ss
     var remainingText: String { Self.clock(remainingSeconds) }
 
+    /// 整个工作日使用同一条加时文案，避免菜单栏随秒刷新而跳字。
+    var overtimeLabel: String {
+        let day = Calendar.current.ordinality(of: .day, in: .era, for: Self.workdayBase(for: now)) ?? 0
+        return PlayfulCopy.overtimeLabels[day % PlayfulCopy.overtimeLabels.count]
+    }
+
     /// 菜单栏文案
     var statusText: String {
         if isWaitingForUnlock { return "休息中，等待解锁" }
         if isResting { return "休息中" }
         if !hasStarted { return "未开始" }
-        if isOffWork { return "已下班，公司倒欠你 " + Self.compact(overtimeSeconds) }
+        if isOffWork { return overtimeLabel + " " + Self.compact(overtimeSeconds) }
         return "下班倒计时：" + Self.compact(remainingSeconds)
     }
 

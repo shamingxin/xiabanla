@@ -302,7 +302,10 @@ private struct WaterIntakeCard: View {
     @Environment(\.colorScheme) private var scheme
 
     @State private var hoveredAmount: Int?
-    @State private var messageVariant = Int.random(in: 0..<3)
+    @State private var weeklyComment = ""
+    private func refreshWeeklyComment() {
+        weeklyComment = (weeklySummary.totalMilliliters > 0 ? PlayfulCopy.waterLogged : PlayfulCopy.waterEmpty).draw()
+    }
     private let quickAmounts = [100, 200, 250, 330, 500]
     private var total: Int { period == .day ? daySummary.consumedMilliliters : weeklySummary.totalMilliliters }
     private var goal: Int { daySummary.goalMilliliters * (period == .day ? 1 : 7) }
@@ -329,7 +332,10 @@ private struct WaterIntakeCard: View {
                             .lineLimit(1).minimumScaleFactor(0.75)
                     } else {
                         Text(weeklySummary.averageDailyMilliliters.map { "在岗日日均 \($0.formatted()) ml" } ?? "在岗日日均 —")
-                        Text(weeklySummary.message(variant: messageVariant)).foregroundStyle(.secondary)
+                        Text(weeklySummary.message(comment: weeklyComment))
+                            .foregroundStyle(.secondary)
+                            .onAppear(perform: refreshWeeklyComment)
+                            .onChange(of: weeklySummary.totalMilliliters > 0) { _ in refreshWeeklyComment() }
                     }
                 }
                 .font(.system(size: 12))

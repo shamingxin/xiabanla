@@ -12,6 +12,7 @@ enum BubbleMetrics {
     static let sideMargin: CGFloat = 14
     static let bottomMargin: CGFloat = 10
     /// 只给带回应的喝水提醒向下扩展；云朵与菜单栏的既有定位不变。
+    static let captionHeight: CGFloat = 28
     static let actionAreaHeight: CGFloat = 70
     /// 菜单栏图标到大圈顶部的距离，小圈排在这一段里
     static let trailHeight: CGFloat = 30
@@ -40,12 +41,18 @@ enum BubbleMetrics {
 struct BubbleLayout {
     let cloudSize = CGSize(width: BubbleMetrics.cloudWidth, height: BubbleMetrics.cloudHeight)
     let hasActions: Bool
+    let hasCaption: Bool
 
-    init(mediaSize: CGSize, hasActions: Bool, maximumSize: CGSize = CGSize(width: 320, height: 320)) {
+    init(mediaSize: CGSize, hasActions: Bool, hasCaption: Bool = false, maximumSize: CGSize = CGSize(width: 320, height: 320)) {
+        self.hasCaption = hasCaption
         self.hasActions = hasActions
     }
 
-    var panelSize: CGSize { BubbleMetrics.panelSize(hasActions: hasActions) }
+    var captionHeight: CGFloat { hasCaption ? BubbleMetrics.captionHeight : 0 }
+    var panelSize: CGSize {
+        let base = BubbleMetrics.panelSize(hasActions: hasActions)
+        return CGSize(width: base.width, height: base.height + captionHeight)
+    }
     var cloudRect: CGRect { BubbleMetrics.cloudRect }
 
     static func mediaSize(_ url: URL) -> CGSize {
@@ -100,13 +107,13 @@ final class BubbleController {
     /// - loop：常驻模式，同一个视频循环播放，不自动收回
     /// - onDismiss：这个气泡收回时回调一次
     @discardableResult
-    func show(videoURL: URL, loop: Bool = false, force: Bool = false, actions: BubbleActions? = nil,
+    func show(videoURL: URL, captions: CopyDeck<String>, loop: Bool = false, force: Bool = false, actions: BubbleActions? = nil,
               onDismiss: (() -> Void)? = nil) -> Bool {
         if isShowing {
             guard force else { return false }
             dismiss(animated: false)
         }
-        present(videoURL, loop: loop, actions: actions)
+        present(videoURL, caption: captions.draw(), loop: loop, actions: actions)
         self.onDismiss = onDismiss
         return true
     }
@@ -141,12 +148,12 @@ final class BubbleController {
 
     // MARK: - 布局与展示
 
-    private func present(_ url: URL, loop: Bool, actions: BubbleActions?) {
+    private func present(_ url: URL, caption: String, loop: Bool, actions: BubbleActions?) {
         // 大圈尽量居中在图标正下方；靠近屏幕边缘时整体平移，小圈仍从图标处吐出
         let anchor = anchorProvider()
         let screen = NSScreen.screens.first { anchor.map($0.frame.intersects) ?? false } ?? NSScreen.main
         let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let layout = BubbleLayout(mediaSize: BubbleLayout.mediaSize(url), hasActions: actions != nil,
+        let layout = BubbleLayout(mediaSize: BubbleLayout.mediaSize(url), hasActions: actions != nil, hasCaption: true,
                                   maximumSize: CGSize(width: min(320, visible.width - 36),
                                                       height: min(320, visible.height - 120)))
         let size = layout.panelSize
@@ -168,7 +175,7 @@ final class BubbleController {
 
         let stage = BubbleStage()
         self.stage = stage
-        let view = BubbleView(stage: stage, layout: layout, tipX: tipInPanel, actions: actions, onClose: { [weak self] in self?.dismiss() }, onAction: { [weak self] accepted in
+        let view = BubbleView(stage: stage, layout: layout, tipX: tipInPanel, caption: caption, actions: actions, onClose: { [weak self] in self?.dismiss() }, onAction: { [weak self] accepted in
             actions?.handle(accepted)
             self?.dismiss()
         }) {
@@ -268,6 +275,7 @@ struct BubbleView<Content: View>: View {
     @ObservedObject var stage: BubbleStage
     var layout = BubbleLayout(mediaSize: CGSize(width: 195, height: 195), hasActions: false)
     let tipX: CGFloat
+    let caption: String
     let actions: BubbleActions?
     let onClose: () -> Void
     let onAction: (Bool) -> Void
@@ -311,13 +319,26 @@ struct BubbleView<Content: View>: View {
             .animation(Self.pop, value: stage.step)
             .position(x: cloud.midX, y: cloud.midY)
 
+            if cloudShown {
+                Text(caption)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(BubbleInk.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(BubbleInk.paper))
+                    .frame(maxWidth: size.width - BubbleMetrics.sideMargin * 2)
+                    .position(x: cloud.midX, y: cloud.maxY + layout.captionHeight / 2)
+                    .allowsHitTesting(false)
+            }
             if let actions, cloudShown {
                 VStack(spacing: 6) {
                     BubbleActionButton(title: actions.primaryTitle, filled: true) { onAction(true) }
                     BubbleActionButton(title: actions.secondaryTitle, filled: false) { onAction(false) }
                 }
                 .frame(width: max(cloud.width, 195) - 20, height: BubbleMetrics.actionAreaHeight - 8)
-                .position(x: cloud.midX, y: cloud.maxY + BubbleMetrics.actionAreaHeight / 2)
+                .position(x: cloud.midX, y: cloud.maxY + layout.captionHeight + BubbleMetrics.actionAreaHeight / 2)
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }

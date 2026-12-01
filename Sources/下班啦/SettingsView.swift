@@ -518,7 +518,7 @@ struct SettingsView: View {
                                 }
                             }
                             .contextMenu {
-                                Button("预览") { reminders.preview(url) }
+                                Button("预览") { reminders.preview(url, kind: kind) }
                                 Button("重命名") { renameAnimation(url, kind: kind) }
                                 Divider()
                                 Button("删除", role: .destructive) {

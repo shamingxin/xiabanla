@@ -7,7 +7,7 @@ struct HappinessIndexView: View {
     private enum MeasurementState {
         case invitation
         case measuring(Int)
-        case result(HappinessScore.WeeklySummary, HappinessPersona)
+        case result(HappinessScore.WeeklySummary, HappinessCardCopy?)
     }
 
     let activity: ActivityStore
@@ -17,7 +17,8 @@ struct HappinessIndexView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var state: MeasurementState = .invitation
-    @State private var invitation = HappinessCopy.openers.randomElement() ?? "回望本周的工作节奏。"
+    @State private var invitation = ""
+    @State private var loading: [String] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
@@ -26,9 +27,12 @@ struct HappinessIndexView: View {
                 invitationView
             case .measuring(let step):
                 measuringView(step: step)
-            case .result(let summary, let persona):
-                resultView(summary: summary, persona: persona)
+            case .result(let summary, let copy):
+                resultView(summary: summary, copy: copy)
             }
+        }
+        .onAppear {
+            if invitation.isEmpty { invitation = PlayfulCopy.openers.draw() }
         }
         .padding(.top, 8)
         .accessibilityElement(children: .contain)
@@ -72,13 +76,13 @@ struct HappinessIndexView: View {
             VStack(spacing: 8) {
                 Text("正在认真测量中")
                     .font(.system(size: 21, weight: .bold, design: .rounded))
-                Text(HappinessCopy.loading[step])
+                Text(loading[step])
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.secondary)
                     .contentTransition(.opacity)
             }
             .padding(.top, 16)
-            ProgressView(value: Double(step + 1), total: Double(HappinessCopy.loading.count))
+            ProgressView(value: Double(step + 1), total: Double(loading.count))
                 .tint(accent)
                 .frame(width: 210)
                 .padding(.top, 18)
@@ -94,11 +98,11 @@ struct HappinessIndexView: View {
         .padding(.bottom, 22)
     }
 
-    private func resultView(summary: HappinessScore.WeeklySummary, persona: HappinessPersona) -> some View {
+    private func resultView(summary: HappinessScore.WeeklySummary, copy: HappinessCardCopy?) -> some View {
         VStack(spacing: 16) {
-            HappinessResultCard(summary: summary, persona: persona)
+            HappinessResultCard(summary: summary, copy: copy)
             HStack(spacing: 10) {
-                Button("再测一次") { reroll(summary: summary, current: persona) }
+                Button("再测一次") { runMeasurement(summary: summary) }
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity, minHeight: 48)
@@ -130,7 +134,8 @@ struct HappinessIndexView: View {
         runMeasurement(summary: summary)
     }
 
-    private func runMeasurement(summary: HappinessScore.WeeklySummary, persona: HappinessPersona? = nil) {
+    private func runMeasurement(summary: HappinessScore.WeeklySummary) {
+        loading = PlayfulCopy.loading.draw()
         withAnimation(reduceMotion ? .linear(duration: 0.15) : .spring(duration: 0.35)) { state = .measuring(0) }
         for (step, delay) in [(1, 0.65), (2, 1.3)] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
@@ -141,16 +146,12 @@ struct HappinessIndexView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
             guard case .measuring = state else { return }
             withAnimation(reduceMotion ? .linear(duration: 0.2) : .spring(duration: 0.45, bounce: 0.2)) {
-                state = .result(summary, persona ?? HappinessPersona.allCases.randomElement() ?? .gentle)
+                state = .result(summary, summary.score.map { PlayfulCopy.cards(for: $0).draw() })
             }
         }
     }
 
-    private func reroll(summary: HappinessScore.WeeklySummary, current: HappinessPersona) {
-        let choices = HappinessPersona.allCases.filter { $0 != current }
-        let nextPersona = choices.randomElement() ?? current
-        runMeasurement(summary: summary, persona: nextPersona)
-    }
+
 }
 
 /// 结果页的两个胶囊操作共用的轻量交互：悬停提示可点击，按下给出即时确认。
@@ -191,22 +192,6 @@ private struct HappinessActionButtonStyle: ButtonStyle {
     }
 }
 
-private enum HappinessPersona: CaseIterable {
-    case gentle, spicy, calm
-}
-
-private enum HappinessCopy {
-    static let openers = [
-        "回望本周的工作节奏。",
-        "看看这一周，时间如何流过。",
-        "整理这一周的在岗记录。",
-        "看看这一周，留给生活多少时间。",
-        "翻开这一周的下班日记。",
-        "忙了一周，也来看看自己的时间。"
-    ]
-    static let loading = ["正在翻看本周下班记录…", "正在计算被加班偷走的时间…", "正在生成你的幸福小卡…"]
-}
-
 /// 将既有 0–100 的幸福分数转换为只用于展示的半星评级。
 private func starRating(for score: Int) -> Double {
     (min(100, max(0, Double(score))) / 20 * 2).rounded() / 2
@@ -214,11 +199,11 @@ private func starRating(for score: Int) -> Double {
 
 private struct HappinessResultCard: View {
     let summary: HappinessScore.WeeklySummary
-    let persona: HappinessPersona
+    let copy: HappinessCardCopy?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let score = summary.score {
+            if let score = summary.score, let copy {
                 HappinessVideoView()
                     .frame(height: 156)
                     .background(Color.white.opacity(0.06))
@@ -251,7 +236,7 @@ private struct HappinessResultCard: View {
                             .font(.system(size: 17, weight: .bold))
                             .foregroundStyle(ink.opacity(0.74))
                             .padding(.bottom, 10)
-                        Text(summary.tier ?? "")
+                        Text(copy.title)
                             .font(.system(size: 13, weight: .semibold))
                             .padding(.horizontal, 11).padding(.vertical, 6)
                             .background(Capsule().fill(Color.white.opacity(0.10)))
@@ -265,7 +250,7 @@ private struct HappinessResultCard: View {
                         HappinessMetric(title: "加班时间", value: duration(summary.overtimeSeconds), ink: ink)
                     }
                     .padding(.top, 14)
-                    Text(personaText)
+                    Text(copy.comment)
                         .font(.system(size: 15, weight: .medium, design: .rounded))
                         .foregroundStyle(ink.opacity(0.92))
                         .fixedSize(horizontal: false, vertical: true)
@@ -297,27 +282,6 @@ private struct HappinessResultCard: View {
     private var ink: Color { Color(red: 0.95, green: 0.96, blue: 0.98) }
     private func starFill(at index: Int, rating: Double) -> CGFloat {
         min(1, max(0, rating - Double(index)))
-    }
-    @State private var copyVariant = Int.random(in: 0..<3)
-
-    private var personaText: String {
-        switch persona {
-        case .gentle: return [
-            "准时下班不是偷懒，是把生活还给自己。",
-            "工作有终点，今天也给自己留点时间。",
-            "下班后的时间，值得好好珍藏。"
-        ][copyVariant]
-        case .spicy:
-            let messages = summary.overtimeSeconds == 0
-                ? ["公司这周没能占用你的夜晚，继续保持。", "这周守住了下班时间，晚饭可以从容一点。", "准时收工，这周的夜晚属于你。"]
-                : ["公司拿走了一点时间，记得也留些时间给自己。", "这周辛苦了，下班后给自己放个小假。", "加班有记录，休息也要安排上。"]
-            return messages[copyVariant]
-        case .calm: return [
-            "本周 \(summary.days.count) 个已记录工作日中，\(summary.onTimeDays) 天未超过计划工时。",
-            "记录了 \(summary.days.count) 天，其中 \(summary.onTimeDays) 天在计划工时内结束。",
-            "这周已记录 \(summary.days.count) 天，有 \(summary.onTimeDays) 天没有超过计划工时。"
-        ][copyVariant]
-        }
     }
     private func duration(_ seconds: TimeInterval) -> String {
         let minutes = Int(seconds / 60)

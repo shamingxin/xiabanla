@@ -22,16 +22,6 @@ enum HappinessScore {
         let overtimeSeconds: TimeInterval
         let onTimeDays: Int
 
-        var tier: String? {
-            guard let score else { return nil }
-            switch score {
-            case 100: return "下班自由人"
-            case 80...99: return "还算有盼头"
-            case 60...79: return "幸福被偷走一点"
-            case 40...59: return "公司欠你一场晚霞"
-            default: return "建议立刻下班"
-            }
-        }
     }
 
     static func dailyScore(for session: Session) -> Int {

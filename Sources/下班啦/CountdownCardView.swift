@@ -174,7 +174,7 @@ struct CountdownCardView: View {
             } else if model.isOffWork {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(palette.overtime)
-                Text("已下班，公司倒欠你")
+                Text("已下班 · " + model.overtimeLabel)
                     .foregroundStyle(palette.overtime)
             } else {
                 Image(systemName: "clock")

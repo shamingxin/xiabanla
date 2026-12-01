@@ -46,8 +46,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setupReminders() {
         bubble.anchorProvider = { [weak self] in self?.statusItemScreenFrame() }
-        reminders.present = { [weak self] url, force, loop, actions, onDismiss in
-            self?.bubble.show(videoURL: url, loop: loop, force: force, actions: actions, onDismiss: onDismiss) ?? false
+        reminders.present = { [weak self] url, kind, force, loop, actions, onDismiss in
+            self?.bubble.show(videoURL: url, captions: kind.captions, loop: loop, force: force, actions: actions, onDismiss: onDismiss) ?? false
         }
         reminders.start()
     }

@@ -12,7 +12,7 @@ cat > "$TMP/vfs.yaml" << YAML
 YAML
 cp Tests/AutoStartTests.swift "$TMP/main.swift"
 swiftc -target arm64-apple-macos13.0 -vfsoverlay "$TMP/vfs.yaml" -Xcc -ivfsoverlay -Xcc "$TMP/vfs.yaml" \
-  "$TMP/main.swift" Sources/下班啦/WorkTimerModel.swift Sources/下班啦/LoginItemManager.swift Sources/下班啦/ActivityStore.swift Sources/下班啦/HappinessScore.swift -o "$TMP/t"
+  "$TMP/main.swift" Sources/下班啦/PlayfulCopy.swift Sources/下班啦/WorkTimerModel.swift Sources/下班啦/LoginItemManager.swift Sources/下班啦/ActivityStore.swift Sources/下班啦/HappinessScore.swift -o "$TMP/t"
 "$TMP/t"
 cp Tests/ActivityStoreTests.swift "$TMP/main.swift"
 swiftc -target arm64-apple-macos13.0 -vfsoverlay "$TMP/vfs.yaml" -Xcc -ivfsoverlay -Xcc "$TMP/vfs.yaml" \
@@ -20,7 +20,7 @@ swiftc -target arm64-apple-macos13.0 -vfsoverlay "$TMP/vfs.yaml" -Xcc -ivfsoverl
 "$TMP/activity-tests"
 cp Tests/BubbleLayoutTests.swift "$TMP/main.swift"
 swiftc -target arm64-apple-macos13.0 -vfsoverlay "$TMP/vfs.yaml" -Xcc -ivfsoverlay -Xcc "$TMP/vfs.yaml" \
-  "$TMP/main.swift" Sources/下班啦/BubbleController.swift -o "$TMP/bubble-layout-tests"
+  "$TMP/main.swift" Sources/下班啦/PlayfulCopy.swift Sources/下班啦/BubbleController.swift -o "$TMP/bubble-layout-tests"
 "$TMP/bubble-layout-tests"
 cp Tests/HappinessScoreTests.swift "$TMP/main.swift"
 swiftc -target arm64-apple-macos13.0 -vfsoverlay "$TMP/vfs.yaml" -Xcc -ivfsoverlay -Xcc "$TMP/vfs.yaml" \
@@ -36,5 +36,8 @@ swiftc -target arm64-apple-macos13.0 -vfsoverlay "$TMP/vfs.yaml" -Xcc -ivfsoverl
 "$TMP/neutral-glass-material-tests"
 cp Tests/ReminderSelectionTests.swift "$TMP/main.swift"
 swiftc -target arm64-apple-macos13.0 -vfsoverlay "$TMP/vfs.yaml" -Xcc -ivfsoverlay -Xcc "$TMP/vfs.yaml" \
-  "$TMP/main.swift" Sources/下班啦/WaterVesselView.swift Sources/下班啦/ReminderModel.swift Sources/下班啦/BubbleController.swift Sources/下班啦/WorkTimerModel.swift Sources/下班啦/LoginItemManager.swift Sources/下班啦/ActivityStore.swift Sources/下班啦/HappinessScore.swift -o "$TMP/reminder-selection-tests"
+  "$TMP/main.swift" Sources/下班啦/WaterVesselView.swift Sources/下班啦/ReminderModel.swift Sources/下班啦/BubbleController.swift Sources/下班啦/PlayfulCopy.swift Sources/下班啦/WorkTimerModel.swift Sources/下班啦/LoginItemManager.swift Sources/下班啦/ActivityStore.swift Sources/下班啦/HappinessScore.swift -o "$TMP/reminder-selection-tests"
 "$TMP/reminder-selection-tests"
+cp Tests/PlayfulCopyTests.swift "$TMP/main.swift"
+swiftc -vfsoverlay "$TMP/vfs.yaml" -Xcc -ivfsoverlay -Xcc "$TMP/vfs.yaml" "$TMP/main.swift" Sources/下班啦/PlayfulCopy.swift -o "$TMP/copy-tests"
+"$TMP/copy-tests"

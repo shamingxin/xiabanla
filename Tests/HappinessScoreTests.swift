@@ -28,7 +28,6 @@ let summary = HappinessScore.weeklySummary(sessions: [onTime, oneHourOver, twoHo
 check("本周分数按每日平均后四舍五入", summary.score, 70)
 check("准时下班天数", summary.onTimeDays, 1)
 check("累计加班时长", summary.overtimeSeconds, 3 * 3600)
-check("70 分称号", summary.tier, .some("幸福被偷走一点"))
 check("空周没有虚构分数", HappinessScore.weeklySummary(sessions: []).score, nil)
 
 print(failures == 0 ? "全部通过" : "失败 \(failures) 项")

@@ -12,7 +12,7 @@ macOS 菜单栏下班倒计时 App（SwiftUI + AppKit），功能说明见 READM
 ## 目录
 
 - `Sources/下班啦/`：WorkTimerModel（工时规则、倒欠计时、自动计时 shouldAutoStart / AutoStartGate / 到工位缓冲 autoStartArrival、深浅模式、主题色 AccentPreset、倒计时样式 CountdownStyle）、ReminderModel（提醒调度）、BubbleController（思考泡）、CountdownCardView（卡片 + CardPalette + 翻页/灵动岛/待机时钟三种数字样式）、WidgetContainer（背景渲染，图片背景已下线、注释保留）、SettingsView（侧边栏两栏设置面板 + SettingsPalette + themeAccent 环境值 + 自绘强调色开关）、TodayPanel（「今日工作」点阵屏面板 + TodayPalette + 逐位时间输入）、AppDelegate（含设置窗口高度限制 SettingsResizeDelegate）
-- `Tests/`：AutoStartTests.swift、ReminderSelectionTests.swift + run.sh（无 XCTest，只用 swiftc 编译成可执行文件跑断言）
+- `Tests/`：由 run.sh 运行自动计时、在岗记录、提醒、幸福指数、文案轮换等回归测试（无 XCTest，只用 swiftc 编译成可执行文件跑断言）
 - `Assets/Videos/`：提醒动画与幸福指数封面，素材规格和压缩参数见 README「视频素材」
 - `docs/project-context/`：跨对话任务接力（CURRENT.md / BACKLOG.md），新对话先读 CURRENT.md 再核对 git
 
@@ -29,6 +29,7 @@ macOS 菜单栏下班倒计时 App（SwiftUI + AppKit），功能说明见 READM
 - 倒计时样式切换时卡片整体宽度必须保持一致（灵动岛的数字宽度、分隔符宽度要对齐翻页样式的 `Metrics.tileSize`/`tileGap`），不要让切换样式时卡片跳动
 - 自动计时判定测试：`./Tests/run.sh`（纯函数测试，真实锁屏/解锁时序仍需真机验收）；改自动计时逻辑必须同步更新测试
 - 自动计时安全原则：拿不准就不开始（fail-closed）。解锁证据只来自「登录项在登录后 5 分钟内拉起」或非公开通知 `com.apple.screenIsUnlocked`；未锁屏时系统不给 `CGSSessionScreenIsLocked` 键，「没有这个键」不能当成已解锁；每个工作日只检查一次（`autoStartCheckedDay`），不要恢复已删除的「离开满 4 小时」规则
+- 趣味称号、评语、提醒配文及加时短句集中在 PlayfulCopy.swift；轮换只用于表达状态或反馈。设置项、操作名和功能说明保持稳定。
 - 产品文案：设置里叫「自动计时」「到工位缓冲」「缓冲时间」「上班日」；通用里的开关叫「登录时打开」
 - 提醒动画库：喝水、放松、下班各自持久化所选文件名（UserDefaults `reminder.{water,egg,offWork}.selectedVideos`）；新/旧用户未存选择时默认全选，随机轮换和预览只从已选项取；每类至少保留一项，最后一项再次点击在设置页显示 2 秒「至少保留一个动画。」toast。动画库默认收起，离开「提醒」页后再次进入仍收起；右侧为 22pt 的「选择动画 / 预览动画」按钮，点击选择后显示 5 列缩略图网格，按钮改为「收起」。
 - 只在用户明确同意后提交；通常只暂存 Sources/、Assets/、Tests/、build.sh、.gitignore 和文档，推送 main；.project-handoff.json、release/ 默认忽略不提交。只有用户明确要求时，才可强制暂存指定的 release 安装包
