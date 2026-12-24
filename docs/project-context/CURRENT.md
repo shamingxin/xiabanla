@@ -1,6 +1,6 @@
 ---
 schema_version: 2
-updated_at: "2026-12-24T12:01:56+08:00"
+updated_at: "2026-12-24T12:30:28+08:00"
 workspace: "."
 branch: "main"
 ---
@@ -9,7 +9,7 @@ branch: "main"
 
 ## 当前状态
 
-- `main` 在 `v2.1` 之后加入了[炼狱模式](../../README.md#炼狱模式)。构建版本仍为 2.1（build 23），原标签和同名安装包不含这些改动。正式发版前按[构建与发版](../../README.md#构建与发版)更新版本。
+- [炼狱模式](../../README.md#炼狱模式)从 `v2.2`（build 24）起提供。版本号以 `build.sh` 为准，安装包通过 GitHub Releases 分发，步骤见[构建与发版](../../README.md#构建与发版)。
 - `WorkTimerModel.swift` 中的 `CardScene.at` 决定六个场景和 23 点彩蛋的进度。弹性和固定工时共用这套逻辑。旧预览版的 `workMode = inferno` 会迁回弹性工时，保留时段和时长。
 - `PlayfulCopy.swift` 中的 `InfernoShift` 提供 50 条夜间短评与分时段的点击回复。菜单栏和卡片按同一个工作日选词，彩蛋期间卡片标题有独立文案。
 - `WidgetContainer.swift` 在庆祝和故障时直接切换插画，避免两张脸重叠。烟花和角色的定位依赖原画，换图时见 [AGENTS.md](../../AGENTS.md)。
