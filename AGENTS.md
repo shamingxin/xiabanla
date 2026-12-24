@@ -6,12 +6,13 @@ macOS 菜单栏下班倒计时 App（SwiftUI + AppKit），功能说明见 READM
 
 - 构建：`./build.sh` → `build/下班啦.app`；脚本会先正常停止运行中的旧版、完成后启动新版，不要在构建前手动删除运行中的 `.app`
 - 没有 Xcode，只有 Command Line Tools：不能用 `#Preview`；build.sh 用 vfsoverlay 屏蔽 CLT 里重复的 module.modulemap
-- 没有屏幕录制权限：界面效果靠用户截图；需要自查时写临时 main.swift，用 `NSHostingView.cacheDisplay` 离屏渲染取像素，用完删除
+- 没有屏幕录制权限。界面自查可用临时 `main.swift` 和 SwiftUI `ImageRenderer` 或 `NSHostingView.cacheDisplay` 离屏渲染，用完清理临时脚本。模拟时间时隔离偏好和数据库，禁用登录项和系统通知监听。不要改系统时间、真实工时或给正式 App 加调试开关。
 - `osascript` 被禁用；本机 Python 的 PIL 架构不匹配，读 PNG 像素用纯 Python zlib 解码
 
 ## 目录
 
-- `Sources/下班啦/`：WorkTimerModel（工时规则、倒欠计时、自动计时 shouldAutoStart / AutoStartGate / 到工位缓冲 autoStartArrival、深浅模式、主题色 AccentPreset、倒计时样式 CountdownStyle）、ReminderModel（提醒调度）、BubbleController（思考泡）、CountdownCardView（卡片 + CardPalette + 翻页/灵动岛/待机时钟三种数字样式）、WidgetContainer（背景渲染，图片背景已下线、注释保留）、SettingsView（侧边栏两栏设置面板 + SettingsPalette + themeAccent 环境值 + 自绘强调色开关）、TodayPanel（「今日工作」点阵屏面板 + TodayPalette + 逐位时间输入）、AppDelegate（含设置窗口高度限制 SettingsResizeDelegate）
+- `Sources/下班啦/`：WorkTimerModel（工时、自动计时、加时和 CardScene）、ReminderModel（提醒调度）、BubbleController（思考泡）、CountdownCardView（卡片、数字样式和小恶魔交互）、WidgetContainer（背景）、StageEffects（场景配色和特效）、ImpMotion（角色动作）、SettingsView（设置面板）、TodayPanel（「今日工作」点阵屏和逐位时间输入）、AppDelegate（窗口和菜单栏）
+- `Assets/Inferno/` 存放场景插画。`build.sh` 只打包运行时使用的四张图，`day.png` 留作角色设计参考。替换 `night.png` 时核对 ImpMotion 的眼睑和尾巴坐标，替换 `celebration.png` 时核对 CelebrationLights 的烟花中心。
 - `Tests/`：由 run.sh 运行自动计时、在岗记录、提醒、幸福指数、文案轮换等回归测试（无 XCTest，只用 swiftc 编译成可执行文件跑断言）
 - `Assets/Videos/`：提醒动画与幸福指数封面，素材规格和压缩参数见 README「视频素材」
 - `docs/project-context/`：跨对话任务接力（CURRENT.md / BACKLOG.md），新对话先读 CURRENT.md 再核对 git
@@ -26,7 +27,8 @@ macOS 菜单栏下班倒计时 App（SwiftUI + AppKit），功能说明见 READM
 - **产品文案（2026-11 改版后）**：原「主题色」（黑/白/图片背景）现在叫「深浅模式」，只剩「浅色」「深色」两态，样式是系统设置「外观」同款窗口缩略图（`AppearanceThumbnail`）+ 下方文字；「主题色」独立控制交互强调色，支持预设及自定义十六进制色值。上传图片功能已下线（代码保留注释，未删除，见 `WidgetContainer.customImage`）；「倒计时样式」控制主卡片数字呈现（翻页 `flip` / 灵动岛 `dynamicIsland` / 待机时钟），只影响 CountdownCardView，不影响「今日工作」点阵面板
 - 设置窗口是透明窗口 + SwiftUI 自绘 28pt 圆角和背景模糊（15.x SDK 在 macOS 26 只给小圆角）；`.ignoresSafeArea()` 必须在 SettingsView 修饰链最外层，放里层会裁掉顶部、红黄绿按钮露到窗外
 - 设置配色三层半透明：侧边栏最透（`sidebarTintOpacity`）、内容区较实（`windowTintOpacity`）、卡片只叠极淡白/黑，不要改回不透明色块
-- 倒计时样式切换时卡片整体宽度必须保持一致（灵动岛的数字宽度、分隔符宽度要对齐翻页样式的 `Metrics.tileSize`/`tileGap`），不要让切换样式时卡片跳动
+- 三种数字样式的卡片宽度保持一致。灵动岛数字和分隔符宽度要对齐翻页样式的 `Metrics.tileSize` 和 `tileGap`，不要让切换样式时卡片跳动。
+- [炼狱模式](README.md#炼狱模式)由 `CardScene.at` 根据本地时间与工作状态推导，工时模式仍为弹性和固定。23 点只让卡片大数字临时归零，底栏和菜单栏保留实际加时。开启「减弱动态效果」时大数字也显示实际值。
 - 自动计时判定测试：`./Tests/run.sh`（纯函数测试，真实锁屏/解锁时序仍需真机验收）；改自动计时逻辑必须同步更新测试
 - 自动计时安全原则：拿不准就不开始（fail-closed）。解锁证据只来自「登录项在登录后 5 分钟内拉起」或非公开通知 `com.apple.screenIsUnlocked`；未锁屏时系统不给 `CGSSessionScreenIsLocked` 键，「没有这个键」不能当成已解锁；每个工作日只检查一次（`autoStartCheckedDay`），不要恢复已删除的「离开满 4 小时」规则
 - 趣味称号、评语、提醒配文及加时短句集中在 PlayfulCopy.swift；轮换只用于表达状态或反馈。设置项、操作名和功能说明保持稳定。
@@ -37,4 +39,4 @@ macOS 菜单栏下班倒计时 App（SwiftUI + AppKit），功能说明见 READM
 
 ## 当前状态
 
-当前构建版本见 build.sh，变更摘要见 docs/project-context/CURRENT.md。设置面板采用中性玻璃材质和统一悬停反馈；提醒页提供喝水／休息／下班 Tab，在岗时间默认按天展示，并支持周饮水统计。安装包及发布流程见 README。
+构建版本见 `build.sh`，交接和待验证项见 [CURRENT.md](docs/project-context/CURRENT.md) 与 [BACKLOG.md](docs/project-context/BACKLOG.md)。推送源码和[发布安装包](README.md#构建与发版)分开处理。

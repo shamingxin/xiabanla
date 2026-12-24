@@ -1,5 +1,5 @@
-// 自动计时判定测试：./Tests/run.sh
-// 测纯函数 shouldAutoStart / launchCountsAsLogin / autoStartArrival，以及每日检查机会 AutoStartGate
+// 自动计时与卡片场景判定测试：./Tests/run.sh
+// 用指定日期检查自动计时、每日检查机会 AutoStartGate 和 CardScene 的阶段边界。
 // 真实锁屏/解锁通知时序仍需真机验收
 import Foundation
 
@@ -47,6 +47,62 @@ check("周六已勾选 → 开始", auto(d(2026,11,14,10,0), days: [7]), true)
 check("开关关闭 → 不开始", auto(d(2026,11,13,10,0), enabled: false), false)
 check("固定模式 → 不开始", auto(d(2026,11,13,10,0), mode: .fixed), false)
 check("今天已到岗 → 不改写", auto(d(2026,11,13,10,0), arrived: true), false)
+
+print("— 炼狱自动触发 —")
+let endOfShift = d(2026,11,13,19,0)
+let ninePM = d(2026,11,13,21,0)
+func inferno(_ at: Date, end: Date? = endOfShift, active: Bool = true) -> Bool {
+    WorkTimerModel.shouldShowInferno(at: at, plannedEnd: end, active: active)
+}
+check("只保留弹性和固定工时规则", WorkMode.allCases == [.flexible, .fixed], true)
+check("20:59:59 尚未出现小恶魔", inferno(ninePM.addingTimeInterval(-1)), false)
+check("21:00 自动触发", inferno(ninePM), true)
+check("夜间未到岗且没有下班时间", inferno(ninePM, end: nil), false)
+check("夜间还没到计划下班时间", inferno(ninePM, end: d(2026,11,13,21,30)), false)
+check("晚于九点下班时自动触发", inferno(d(2026,11,13,21,30), end: d(2026,11,13,21,30)), true)
+check("锁屏、熄屏或休息不触发", inferno(ninePM, active: false), false)
+check("23:00 不退出", inferno(d(2026,11,13,23,0)), true)
+check("零点继续", inferno(d(2026,11,14,0,0)), true)
+check("凌晨 04:59 继续", inferno(d(2026,11,14,4,59)), true)
+check("凌晨 05:00 自动恢复", inferno(d(2026,11,14,5,0)), false)
+check("九点使用晚间文案", InfernoShift.at(ninePM) == .late, true)
+check("22 点使用地狱深处文案", InfernoShift.at(d(2026,11,13,22,59)) == .depths, true)
+check("十一点换台词", InfernoShift.at(d(2026,11,13,23,0)) == .overtime, true)
+func scene(_ h: Int, _ m: Int = 0, _ sec: Int = 0, active: Bool = true) -> CardScene {
+    let time = d(2026,11,h < 5 ? 14 : 13,h,m).addingTimeInterval(Double(sec))
+    return CardScene.at(time, start: d(2026,11,13,10,0), end: endOfShift, active: active)
+}
+check("到岗前不显示阶段", scene(8).phase == .idle, true)
+check("正常上班只显示火苗", scene(17,59,59).phase == .day, true)
+check("18 点日落", scene(18).phase == .sunset, true)
+check("20 点岩浆，暂未出现小恶魔", scene(20).phase == .lava && !scene(20).imp, true)
+check("21 点小恶魔", scene(21).phase == .lava && scene(21).imp, true)
+check("22 点深处", scene(22).phase == .depths, true)
+check("倒数只出现在 23 点前五秒", scene(22,59,54).beat == nil &&
+      (1...5).allSatisfy { scene(22,59,60 - $0).beat == .countdown($0) }, true)
+check("恭喜下班持续两秒", scene(23).beat == .celebrate && scene(23,0,1).beat == .celebrate, true)
+check("庆祝期间保留菜单栏加时，隐藏常规小恶魔交互", (0...1).allSatisfy {
+    let card = scene(23,0,$0)
+    return card.imp && !card.showsImp
+}, true)
+check("第二秒错屏并恢复小恶魔交互", scene(23,0,2).beat == .glitch && scene(23,0,2).showsImp, true)
+check("第四秒加载", scene(23,0,4).beat == .loading, true)
+check("第六秒揭晓", scene(23,0,6).beat == .reveal, true)
+check("第九秒恢复无尽炼狱短评", scene(23,0,9).beat == nil && scene(23,0,9).phase == .endless, true)
+check("23 点休息不演出", scene(23,active:false) == CardScene(), true)
+check("未到下班时间不假下班", CardScene.at(d(2026,11,13,23,0), start: ninePM,
+      end: d(2026,11,13,23,30), active: true).beat == nil, true)
+check("零点幽灵，五点收场", scene(0).phase == .spirit && scene(4,59).phase == .spirit && scene(5).phase == .idle, true)
+var linesSeen = Set<String>()
+for slot in 0..<16 {
+    let time = ninePM.addingTimeInterval(Double(slot) * 1800)
+    let base = WorkTimerModel.workdayBase(for: time)
+    let caption = InfernoShift.caption(at: time, workday: base)
+    precondition(linesSeen.insert(caption).inserted)
+    precondition(InfernoShift.caption(at: time.addingTimeInterval(1799), workday: base) == caption)
+}
+check("整晚 16 个半小时时段无重复", linesSeen.count == 16, true)
+check("零点换台词", InfernoShift.at(d(2026,11,14,0,0)) == .midnight, true)
 
 print("— 启动是否算开机登录 —")
 let login = d(2026,11,13,9,48)

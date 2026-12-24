@@ -14,8 +14,8 @@ enum AppBackground: String, CaseIterable, Identifiable, Codable {
     var id: String { rawValue }
 }
 
-/// 主题色预设：控制开关、倒计时数字、选中态等强调色；用户也可以自定义十六进制颜色
-/// 「已下班」固定绿色不受此影响（CardPalette.overtime 写死）
+/// 主题色预设控制开关、选中态等交互强调色，用户也可以自定义十六进制颜色。
+/// 下班后的卡片颜色由 CardPalette 独立控制。
 enum AccentPreset: String, CaseIterable, Identifiable {
     case neonGreen = "荧光绿"
     case blue = "蓝"
@@ -60,6 +60,50 @@ enum WorkMode: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
     var title: String { self == .flexible ? "弹性" : "固定" }
+}
+
+/// 只从工作状态和本地时间推导。打开两个窗口或中途唤醒都不会重播 23 点的演出。
+struct CardScene: Equatable {
+    enum Phase: String {
+        case idle = "", day = "尚在人间", sunset = "人间日落", lava = "踏入炼狱"
+        case depths = "地狱深处", endless = "无尽炼狱", spirit = "灵魂出窍"
+    }
+    enum Beat: Equatable {
+        case countdown(Int), celebrate, glitch, loading, reveal
+    }
+    var phase: Phase = .idle
+    var imp = false
+    var beat: Beat?
+    var themed: Bool { phase != .idle && phase != .day }
+    var hot: Bool { phase == .lava || phase == .depths || phase == .endless }
+    var showsImp: Bool { imp && beat != .celebrate }
+
+    static func at(_ date: Date, start: Date?, end: Date?, active: Bool) -> Self {
+        guard active, let start, date >= start, let end else { return Self() }
+        let time = Calendar.current.dateComponents([.hour, .minute, .second], from: date)
+        let hour = time.hour ?? 0
+        let phase: Phase
+        switch hour {
+        case 0..<WorkTimerModel.dayCutoffHour: phase = .spirit
+        case 5..<18: phase = .day
+        case 18..<20: phase = .sunset
+        case 20..<22: phase = .lava
+        case 22: phase = .depths
+        default: phase = .endless
+        }
+        var scene = Self(phase: phase, imp: WorkTimerModel.shouldShowInferno(at: date, plannedEnd: end, active: active))
+        let seconds = (hour - 23) * 3600 + (time.minute ?? 0) * 60 + (time.second ?? 0)
+        guard scene.imp, date.addingTimeInterval(-Double(seconds)) >= end else { return scene }
+        switch seconds {
+        case -5 ... -1: scene.beat = .countdown(-seconds)
+        case 0...1: scene.beat = .celebrate
+        case 2...3: scene.beat = .glitch
+        case 4...5: scene.beat = .loading
+        case 6...8: scene.beat = .reveal
+        default: break
+        }
+        return scene
+    }
 }
 
 /// 下班倒计时核心模型
@@ -239,6 +283,10 @@ final class WorkTimerModel: ObservableObject {
         let defaults = UserDefaults.standard
         WorkTimerModel.applyAutomaticStartupDefaultMigration(defaults: defaults,
                                                              registerLoginItem: LoginItemManager.setEnabled)
+        // 旧预览版把炼狱存成独立工时模式。保留原来的上班区间与工作时长。
+        if defaults.string(forKey: Keys.workMode) == "inferno" {
+            defaults.set(WorkMode.flexible.rawValue, forKey: Keys.workMode)
+        }
         self.workMode = WorkMode(rawValue: defaults.string(forKey: Keys.workMode) ?? "") ?? .flexible
         self.workHours = defaults.object(forKey: Keys.workHours) as? Double ?? 9.0
         self.startText = defaults.string(forKey: Keys.startTime) ?? Self.defaultStartText
@@ -425,6 +473,12 @@ final class WorkTimerModel: ObservableObject {
               !Self.sessionIsLocked() else { return }
         // 公司电脑在下班后再次有效解锁：这是新的加班片段，不是第二次“早晨自动开始”。
         // 不消耗 AutoStartGate，直到凌晨 05:00 前都可睡眠后继续累计，离线间隔不算工时。
+        // 固定计时或手动补填可能没有在岗片段。解锁只恢复显示，不补造片段。
+        if isResting && isOffWork && !activityStore.hasCompletedOfficePresenceSegment(workday: workdayKey) {
+            isResting = false
+            restingUnlockActive = false
+            return
+        }
         if isResting,
            Self.shouldResumeOfficePresence(at: date, plannedEnd: endTime,
                                            hasCompletedSegment: activityStore.hasCompletedOfficePresenceSegment(workday: workdayKey)) {
@@ -556,6 +610,22 @@ final class WorkTimerModel: ObservableObject {
         return now >= end
     }
 
+    /// 炼狱随加班状态自动切换，不改工时规则、在岗记录或提醒时刻。
+    static func shouldShowInferno(at date: Date, plannedEnd: Date?, active: Bool) -> Bool {
+        guard active, let plannedEnd, date >= plannedEnd else { return false }
+        let hour = Calendar.current.component(.hour, from: date)
+        return hour >= InfernoShift.late.rawValue || hour < dayCutoffHour
+    }
+
+    var cardScene: CardScene {
+        CardScene.at(now, start: progressStart, end: endTime,
+                     active: !isResting && !isWaitingForUnlock && !screenAsleep && !lockedByNotification)
+    }
+
+    var infernoCaption: String {
+        InfernoShift.caption(at: now, workday: Self.workdayBase(for: now))
+    }
+
     /// 公司倒欠你的秒数：下班后经过的时间，扣掉熄屏、睡眠、关机时段
     var overtimeSeconds: Int {
         guard let end = endTime, now > end else { return 0 }
@@ -581,7 +651,7 @@ final class WorkTimerModel: ObservableObject {
     /// 格式化剩余时间为 HH:mm:ss
     var remainingText: String { Self.clock(remainingSeconds) }
 
-    /// 整个工作日使用同一条加时文案，避免菜单栏随秒刷新而跳字。
+    /// 日常加时文案按工作日轮换。小恶魔的短评另由 InfernoShift 按半小时选择。
     var overtimeLabel: String {
         let day = Calendar.current.ordinality(of: .day, in: .era, for: Self.workdayBase(for: now)) ?? 0
         return PlayfulCopy.overtimeLabels[day % PlayfulCopy.overtimeLabels.count]
@@ -592,6 +662,7 @@ final class WorkTimerModel: ObservableObject {
         if isWaitingForUnlock { return "休息中，等待解锁" }
         if isResting { return "休息中" }
         if !hasStarted { return "未开始" }
+        if cardScene.imp { return infernoCaption + " +" + Self.compact(overtimeSeconds) }
         if isOffWork { return overtimeLabel + " " + Self.compact(overtimeSeconds) }
         return "下班倒计时：" + Self.compact(remainingSeconds)
     }

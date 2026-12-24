@@ -4,7 +4,7 @@ import AppKit
 
 
 /// 卡片配色：中性 Apple 灰白 / 深石墨玻璃上的数字、文字和控件层级。
-/// 「公司倒欠你」固定用同一个绿色，不随背景变化
+/// 常规模式加时用绿色，其余时段跟随卡片场景。
 struct CardPalette {
     var digit: Color
     var label: Color
@@ -14,7 +14,7 @@ struct CardPalette {
     /// 进度条底轨
     var track: Color
     var hover: Color
-    let overtime = Color(red: 0.30, green: 0.78, blue: 0.40)
+    var overtime = Color(red: 0.30, green: 0.78, blue: 0.40)
 
     static let dark = CardPalette(digit: Color(white: 0.94),
                                   label: Color.white.opacity(0.78),
@@ -67,10 +67,12 @@ struct CardActions {
 /// 倒计时主视图
 /// - 未开始：数字牌显示 --，下方「开始上班」按钮 + 补填到岗时间入口
 /// - 倒计时中：时/分/秒三块翻页数字牌 + 进度条 + 到岗/下班时间
-/// - 已下班：红色正向计时「已下班，公司倒欠你」+ 超过 100% 的冲击进度条
+/// - 已下班：显示累计加时，进度可以超过 100%。
 struct CountdownCardView: View {
     @ObservedObject var model: WorkTimerModel
     @Environment(\.cardPalette) var palette
+    @Environment(\.cardScene) private var scene
+    @Environment(\.accessibilityReduceMotion) private var reduced
     var actions = CardActions()
 
     private var digitColor: Color {
@@ -80,6 +82,8 @@ struct CountdownCardView: View {
     /// 时、分、秒三段文字
     private var parts: (String, String, String) {
         if model.isResting || model.isWaitingForUnlock || !model.hasStarted { return ("--", "--", "--") }
+        // 假下班只替换表盘两秒。下方保留真实加时，菜单栏和工时记录不受影响。
+        if scene.beat == .celebrate && !reduced { return ("00", "00", "00") }
         let s = model.isOffWork ? model.overtimeSeconds : model.remainingSeconds
         return (String(format: "%02d", s / 3600),
                 String(format: "%02d", (s % 3600) / 60),
@@ -113,22 +117,23 @@ struct CountdownCardView: View {
                 case .standbyClock:
                     HStack(spacing: 0) {
                         StandbyDigitGroup(value: parts.0, groupIndex: 0, color: digitColor,
-                                          isOvertime: model.isOffWork, label: "小时")
+                                          isOvertime: model.isOffWork || scene.themed, label: "小时")
                             .zIndex(0)
-                        StandbyColonSeparator(color: digitColor, isOvertime: model.isOffWork)
+                        StandbyColonSeparator(color: digitColor, isOvertime: model.isOffWork || scene.themed)
                             .zIndex(10)
                         StandbyDigitGroup(value: parts.1, groupIndex: 1, color: digitColor,
-                                          isOvertime: model.isOffWork, label: "分钟")
+                                          isOvertime: model.isOffWork || scene.themed, label: "分钟")
                             .zIndex(0)
-                        StandbyColonSeparator(color: digitColor, isOvertime: model.isOffWork)
+                        StandbyColonSeparator(color: digitColor, isOvertime: model.isOffWork || scene.themed)
                             .zIndex(10)
                         StandbyDigitGroup(value: parts.2, groupIndex: 2, color: digitColor,
-                                          isOvertime: model.isOffWork, label: "秒")
+                                          isOvertime: model.isOffWork || scene.themed, label: "秒")
                             .zIndex(0)
                     }
                     .offset(y: -7)
                 }
             }
+            .shadow(color: scene.glow, radius: scene.phase == .depths ? 7 : 4)
             if model.isResting || model.isWaitingForUnlock {
                 Text(model.isWaitingForUnlock ? "休息中，等待解锁后继续" : "下一工作日将在凌晨 5:00 开始").font(.system(size: 13, weight: .medium))
                     .foregroundStyle(palette.faint).frame(maxWidth: .infinity, minHeight: 48)
@@ -142,6 +147,11 @@ struct CountdownCardView: View {
         .padding(.top, actions.closeWindow != nil ? 16 : Metrics.verticalPadding)
         .padding(.bottom, Metrics.verticalPadding)
         .fixedSize()
+        .overlay(alignment: .topLeading) {
+            if scene.showsImp {
+                ImpInteraction(shift: .at(model.now), desktop: actions.closeWindow != nil)
+            }
+        }
         .animation(.easeInOut(duration: 0.3), value: model.isOffWork)
         .contextMenu {
             Button("设置…", action: actions.openSettings)
@@ -171,21 +181,70 @@ struct CountdownCardView: View {
             if model.isResting || model.isWaitingForUnlock {
                 Image(systemName: "moon.zzz.fill").foregroundStyle(palette.faint)
                 Text(model.isWaitingForUnlock ? "休息中，等待解锁" : "休息中").foregroundStyle(palette.label)
+            } else if scene.themed {
+                Image(systemName: stageSymbol).frame(width: 19).foregroundStyle(palette.digit)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(stageTitle)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(palette.faint)
+                    Text(stageLine)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(palette.digit)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.84)
+                }
+                .frame(width: scene.showsImp ? 136 : 207, height: 28, alignment: .leading)
             } else if model.isOffWork {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(palette.overtime)
                 Text("已下班 · " + model.overtimeLabel)
                     .foregroundStyle(palette.overtime)
             } else {
-                Image(systemName: "clock")
-                    .foregroundStyle(palette.label)
+                Image(systemName: scene.phase == .day ? "flame.fill" : "clock")
+                    .foregroundStyle(scene.phase == .day ? Color.orange : palette.label)
                 Text(model.hasStarted ? "距离下班" : "还没开始上班")
                     .foregroundStyle(palette.label)
             }
             Spacer()
             SettingsGearButton(action: actions.openSettings)
+                .background(Circle().fill(Color.black.opacity(scene.themed ? 0.52 : 0)))
         }
         .font(.system(size: 14, weight: .medium))
+    }
+
+    private var stageTitle: String {
+        switch scene.beat {
+        case .celebrate: return "下班啦"
+        case .glitch, .loading: return "信号中断"
+        case .reveal: return "隐藏关卡"
+        default: return scene.phase.rawValue + (model.isOffWork ? " · 加时" : " · 距离下班")
+        }
+    }
+
+    private var stageSymbol: String {
+        if scene.beat == .celebrate { return "party.popper.fill" }
+        if scene.beat == .glitch || scene.beat == .loading { return "waveform.path.ecg" }
+        switch scene.phase {
+        case .sunset: return "sunset.fill"
+        case .endless: return "infinity"
+        case .spirit: return "moon.stars.fill"
+        default: return "flame.fill"
+        }
+    }
+
+    private var stageLine: String {
+        switch scene.beat {
+        case .countdown(let seconds): return "理论下班  00:00:0\(seconds)"
+        case .celebrate: return PlayfulCopy.falseFinish
+        case .glitch: return PlayfulCopy.stillHere
+        case .loading: return PlayfulCopy.hiddenLevel
+        case .reveal: return scene.phase.rawValue
+        case nil: break
+        }
+        if scene.imp { return model.infernoCaption }
+        let deck = scene.phase == .sunset ? PlayfulCopy.sunset : PlayfulCopy.lava
+        let now = Calendar.current.dateComponents([.hour, .minute], from: model.now)
+        return deck[((now.hour ?? 0) * 2 + (now.minute ?? 0) / 30) % deck.count]
     }
 
     // MARK: - 底部：未开始
@@ -224,7 +283,9 @@ struct CountdownCardView: View {
         let tint = model.isOffWork ? palette.overtime : palette.faint
         return VStack(spacing: 12) {
             Group {
-                if model.isOffWork {
+                if scene.themed {
+                    StageProgress(fraction: model.progress)
+                } else if model.isOffWork {
                     OvertimeBar()
                 } else {
                     GeometryReader { geo in
@@ -253,13 +314,90 @@ struct CountdownCardView: View {
 
     /// 「09:44 到 · 19:00 下班」；固定模式没填到岗时显示「10:00 上班 · 19:00 下班」
     private var footerText: String {
+        if scene.beat == .celebrate { return "实际加时  +" + WorkTimerModel.clock(model.overtimeSeconds) }
         if model.hasArrived { return "\(model.startTimeText) 到 · \(model.endTimeText) 下班" }
         return "\(model.ruleStartText) 上班 · \(model.endTimeText) 下班"
     }
 }
 
-/// 下班后的红色进度条：满格红条上，亮光一波波从左往右冲过去，整体轻微呼吸
-/// 系统开启「减弱动态效果」时只显示静态红条
+/// 独立于提醒浮窗，点击角色时在标题区显示长评，不改变小窗尺寸。
+private struct ImpInteraction: View {
+    let shift: InfernoShift
+    let desktop: Bool
+    @State private var taps = 0
+    @State private var comment: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.cardPalette) private var palette
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if shift == .midnight {
+                ImpFrame(gesture: .blink, elapsed: 0.12)
+                    .frame(height: InfernoBackdrop.height)
+                    .saturation(0)
+                    .brightness(-0.06)
+                    .allowsHitTesting(false)
+                WanderingSpirit().offset(x: 188, y: 7)
+            } else if !reduceMotion {
+                ImpMotion(taps: taps)
+                    .frame(height: InfernoBackdrop.height)
+                    .mask(LinearGradient(stops: [
+                        .init(color: .black, location: 0.49),
+                        .init(color: .clear, location: 0.56)
+                    ], startPoint: .top, endPoint: .bottom))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            interaction.padding(.top, desktop ? 14 : 0)
+        }
+    }
+
+    private var interaction: some View {
+        Button {
+            taps += 1
+            comment = shift.reply()
+        } label: {
+            Color.clear.frame(width: 85, height: 72).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, 198)
+        .accessibilityLabel("听小恶魔吐槽")
+        .accessibilityValue(comment ?? "")
+        .help("点我听吐槽")
+        .overlay(alignment: .leading) {
+            if let comment {
+                Text(comment)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(InfernoBackdrop.ink)
+                    .lineLimit(3).minimumScaleFactor(0.85)
+                    .padding(.horizontal, 10)
+                    .frame(width: 180, height: 58, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(palette.digit))
+                    .overlay(alignment: .trailing) {
+                        Circle().fill(palette.digit).frame(width: 7).offset(x: 10, y: 5)
+                        Circle().fill(palette.digit).frame(width: 4).offset(x: 17, y: 2)
+                    }
+                    .padding(.leading, 14).padding(.top, 10)
+                    .allowsHitTesting(false)
+                    .id(comment)
+                    .transition(.asymmetric(
+                        insertion: .scale(scale: 0.86, anchor: .trailing).combined(with: .opacity),
+                        removal: .opacity))
+            }
+        }
+        .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78), value: comment)
+        .task(id: comment) {
+            guard comment != nil else { return }
+            do { try await Task.sleep(nanoseconds: 5_000_000_000) } catch { return }
+            comment = nil
+        }
+        .onChange(of: shift) { _ in comment = nil }
+        .onDisappear { comment = nil }
+    }
+}
+
+/// 下班后的进度条：满格色条上，亮光一波波从左往右冲过去，整体轻微呼吸
+/// 系统开启「减弱动态效果」时只显示加时色的静态进度条。
 struct OvertimeBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.cardPalette) var palette

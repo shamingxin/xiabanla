@@ -30,6 +30,12 @@ struct HappinessCardCopy {
 }
 
 enum PlayfulCopy {
+    static let sunset = ["已有部分人类结束了今天的工作", "朋友们开始讨论晚饭了", "外卖骑手都替我下班了", "夕阳先打卡走了"]
+    static let lava = ["检测到附近的人类正在减少", "当前工位已开启夜间生存模式", "这公司没你得散", "全楼就你这盏灯最有事业心"]
+    static let hiddenLevel = "正在加载隐藏关卡…"
+    static let stillHere = "检测到您仍在工位。"
+    static let falseFinish = "恭喜你，下班啦！"
+
     static func cards(for score: Int) -> CopyDeck<HappinessCardCopy> {
         switch score {
         case 100...: return free
@@ -382,4 +388,66 @@ enum PlayfulCopy {
         "收工，下一幕是生活",
         "门外的风有空见你"
     ])
+}
+
+/// 工作日内按半小时取词，卡片、菜单栏和重启后的同一时段始终一致。
+enum InfernoShift: Int, CaseIterable {
+    case late = 21, depths = 22, overtime = 23, midnight = 24
+
+    static func at(_ date: Date) -> InfernoShift {
+        switch Calendar.current.component(.hour, from: date) {
+        case Self.late.rawValue: return .late
+        case Self.depths.rawValue: return .depths
+        case 23: return .overtime
+        default: return .midnight
+        }
+    }
+
+    var captions: [String] {
+        switch self {
+        case .late:
+            return ["走啊，等上菜呢？", "我包都背热了", "不是，你咋还不动", "你俩谁离不开谁",
+                    "留这儿等拆迁呢", "你跟公司谈上了？", "公司写你名了？", "行，我坐会儿"]
+        case .depths:
+            return ["肉体仍在，灵魂失联", "自由仅供参考", "我在地府是双休", "你比我像本地人", "你俩谁是恶魔啊", "阎王问我在哪高就",
+                    "年兽都熬走了", "谁把下班剪了？", "我先去求个菩萨", "还得你送观众啊"]
+        case .overtime:
+            return ["刚来，判了几年？", "哥，你压轴啊？", "你是这儿的地缚灵？", "你是不是有股份",
+                    "你等着上台报幕？", "你们还招恶魔吗", "我以为我是坏人", "这盛世如你所熬",
+                    "刚来，谁不让走？", "谁给你点的续钟", "不是说最后一版吗", "这班还有售后？",
+                    "我退了，你无敌了", "这段也要彩排？", "观众朋友们，他还在", "超时返场了属于是"]
+        case .midnight:
+            return ["你已经不是昨天的你了", "当前由灵魂代打", "昨天就上了今天的班", "检测到跨服上班",
+                    "我又刷到你了", "关注了，蹲个结局", "昨天那位还在吗", "这是连播啊？",
+                    "今天刚上班就累了", "直接等早饭吧", "恭喜无缝上班", "两天一夜了哥",
+                    "晚安说早了", "我都睡第二觉了", "这班还有下集", "早，还是我"]
+        }
+    }
+
+    static func caption(at date: Date, workday: Date) -> String {
+        let phase = at(date)
+        let time = Calendar.current.dateComponents([.hour, .minute], from: date)
+        let slot = ((time.hour! + 24 - phase.rawValue) % 24) * 2 + time.minute! / 30
+        let day = Calendar.current.ordinality(of: .day, in: .era, for: workday) ?? 0
+        let lines = phase.captions
+        return lines[(day * 7 + slot) % lines.count]
+    }
+
+    // 交互文案按时段独立洗牌，桌面和菜单栏共用一副牌。
+    private static let replies = Dictionary(uniqueKeysWithValues: allCases.map { ($0, CopyDeck($0.comments)) })
+    func reply() -> String { Self.replies[self]!.draw() }
+
+    private var comments: [String] {
+        switch self {
+        case .late:
+            return ["我包都背热了。你要是不走，帮我把书包摘了。", "你说收拾一下，怎么收拾的是桌面图标？", "你先忙。我去把刚跟人说的明天见撤回。", "电梯问了三次，我都说你马上到。"]
+        case .depths:
+            return ["你这强度在我们那儿，得单开一层。", "阎王问我跳槽图啥，我说离家近。现在回不了家。", "年兽说它先走了，明年再来跟你比。", "晚饭吃了吗？算了，先点。我帮你看着表。"]
+        case .overtime:
+            return ["接下来请欣赏大型魔术《消失的下班时间》。", "我以为我是来折磨你的，入职培训没讲这段啊。", "我妈问我跟谁在一起，我没敢说是个凡人。", "你是在等主持人念到你名字才肯走吗？",
+                    "导演，他好像真以为自己能走。", "我在地狱上班都没这么累。", "我以为《难忘今宵》是首歌。", "观众朋友们，零点的钟声即将敲响，他的键盘也是。", "说好的最后一版，怎么还分上下集啊？"]
+        case .midnight:
+            return ["刚睡醒，你这直播还没结束啊？", "我又回来了。你不走，我不放心。", "我去接今天的你，怎么昨天的你还在？", "我查了，回家的末班车现在叫早班车。", "我不催了。包给我，咱俩一起走。"]
+        }
+    }
 }

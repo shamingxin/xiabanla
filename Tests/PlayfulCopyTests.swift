@@ -28,3 +28,13 @@ precondition(sequences.allSatisfy { $0.count == 3 })
 let entries = lines.flatMap(\.items) + PlayfulCopy.overtimeLabels + sequences.flatMap { $0 }
 precondition(Set(entries).count == entries.count)
 print("通过：\(titles.count) 张称号与评语卡，\(entries.count) 条场景短句；五个分档各连续轮换十轮无轮内重复及跨轮连撞。")
+
+var linesByHour = Set<String>()
+for phase in InfernoShift.allCases {
+    for line in phase.captions {
+        precondition(line.count <= 11 && linesByHour.insert(line).inserted)
+    }
+    let firstFour = (0..<4).map { _ in phase.reply() }
+    precondition(Set(firstFour).count == 4)
+}
+print("炼狱短评共 \(linesByHour.count) 条，首轮长评无重复。")

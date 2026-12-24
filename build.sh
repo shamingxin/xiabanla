@@ -32,8 +32,12 @@ mkdir -p "$APP/Contents/MacOS"
 mv build/下班啦-bin "$APP/Contents/MacOS/下班啦"
 mkdir -p "$APP/Contents/Resources"
 cp Assets/AppIcon.icns Assets/MenuBarIcon.png Assets/Kirby.gif "$APP/Contents/Resources/"
-# 内置提醒视频（可选）：Assets/Videos/喝水、Assets/Videos/彩蛋
-if [ -d Assets/Videos ]; then cp -R Assets/Videos "$APP/Contents/Resources/"; fi
+mkdir -p "$APP/Contents/Resources/Inferno"
+cp Assets/Inferno/{dusk,volcano,night,celebration}.png "$APP/Contents/Resources/Inferno/"
+# 内置提醒视频和幸福指数封面，排除 Finder 在本机写入的目录偏好。
+if [ -d Assets/Videos ]; then
+  /usr/bin/rsync -a --exclude='.DS_Store' Assets/Videos/ "$APP/Contents/Resources/Videos/"
+fi
 cat > "$APP/Contents/Info.plist" << PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

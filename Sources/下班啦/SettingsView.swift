@@ -322,7 +322,9 @@ struct SettingsView: View {
                 }
             }
             SettingsDivider()
-            SettingsRow("下班时间") { ValueText(model.ruleEndText) }
+            SettingsRow("下班时间", subtitle: "18:00 起卡片随时间变化，\(InfernoShift.late.rawValue):00 后加班时小恶魔出现。") {
+                ValueText(model.ruleEndText)
+            }
         }
     }
 
