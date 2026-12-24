@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func actions(forDesktop: Bool) -> CardActions {
         CardActions(
+            startWork: model.startWork,
             openSettings: { [weak self] in self?.openSettings() },
             showWindow: { [weak self] in self?.showDesktopWindow() },
             closeWindow: forDesktop ? { [weak self] in self?.desktop?.orderOut(nil) } : nil,
@@ -83,12 +84,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    private func makeController(forDesktop: Bool) -> NSHostingController<WidgetContainer<CountdownCardView>> {
+    private func makeController(forDesktop: Bool) -> NSHostingController<CountdownCardView> {
         let model = self.model
         let actions = self.actions(forDesktop: forDesktop)
-        let controller = NSHostingController(rootView: WidgetContainer(model: model) {
-            CountdownCardView(model: model, actions: actions)
-        })
+        let controller = NSHostingController(rootView: CountdownCardView(model: model, actions: actions))
         controller.sizingOptions = [.preferredContentSize]
         return controller
     }

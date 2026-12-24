@@ -140,6 +140,7 @@ struct SettingsView: View {
     @ObservedObject var navigation: SettingsNavigationState
     @ObservedObject var screenTimeState: ScreenTimeState
     @Environment(\.settingsPalette) private var palette
+    @State private var showingInfernoPreview = false
     /// 顶部 toast 文案，nil 时隐藏
     @State private var toast: String?
     @State private var toastToken = 0
@@ -203,6 +204,19 @@ struct SettingsView: View {
                                 SettingsRow("主题色") {
                                     AccentColorPicker(model: model)
                                 }
+                            }
+                            SettingsCard {
+                                SettingsRow("炼狱模式") {
+                                    Button { showingInfernoPreview = true } label: {
+                                        Label("预览玩法", systemImage: "play.fill")
+                                    }
+                                    .buttonStyle(GlassActionButtonStyle())
+                                    .settingsHoverFeedback(cornerRadius: 14)
+                                    .accessibilityLabel("预览炼狱模式")
+                                }
+                            }
+                            .sheet(isPresented: $showingInfernoPreview) {
+                                InfernoPreview(background: model.background, style: model.countdownStyle)
                             }
                             // 倒计时样式单独成组：可视化预览网格，参考系统设置「墙纸」，后续加样式直接往枚举里加
                             VStack(alignment: .leading, spacing: 0) {
@@ -322,7 +336,7 @@ struct SettingsView: View {
                 }
             }
             SettingsDivider()
-            SettingsRow("下班时间", subtitle: "18:00 起卡片随时间变化，\(InfernoShift.late.rawValue):00 后加班时小恶魔出现。") {
+            SettingsRow("下班时间") {
                 ValueText(model.ruleEndText)
             }
         }
@@ -877,7 +891,7 @@ private struct SettingsHoverFeedback: ViewModifier {
 }
 
 /// 次要操作按钮：圆角玻璃底、双层细描边和按下时的轻微压入感。
-private struct GlassActionButtonStyle: ButtonStyle {
+struct GlassActionButtonStyle: ButtonStyle {
     @Environment(\.settingsPalette) private var palette
 
     func makeBody(configuration: Configuration) -> some View {

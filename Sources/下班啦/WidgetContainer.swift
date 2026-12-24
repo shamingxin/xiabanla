@@ -11,20 +11,20 @@ enum WidgetStyle {
 }
 
 struct WidgetContainer<Content: View>: View {
-    @ObservedObject var model: WorkTimerModel
+    let scene: CardScene
+    let mode: AppBackground
     @ViewBuilder var content: () -> Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// 用户自选图片背景已下线，保留旧数据读取逻辑的注释。内置场景插画由 InfernoBackdrop 加载。
-    /// 如需恢复，把下面一行的 `nil` 换回原判断即可
+    /// 如需恢复，需从外部传入图片路径。卡片容器不再持有计时模型。
     private var customImage: NSImage? {
         nil
-        // guard model.background == .image, let path = model.backgroundImagePath else { return nil }
+        // guard mode == .image, let path = backgroundImagePath else { return nil }
         // return NSImage(contentsOfFile: path)
     }
 
-    private var scene: CardScene { model.cardScene }
-    private var isLight: Bool { !scene.themed && model.background == .light }
+    private var isLight: Bool { !scene.themed && mode == .light }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: WidgetStyle.cornerRadius, style: .continuous)

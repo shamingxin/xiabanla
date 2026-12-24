@@ -104,6 +104,44 @@ for slot in 0..<16 {
 check("整晚 16 个半小时时段无重复", linesSeen.count == 16, true)
 check("零点换台词", InfernoShift.at(d(2026,11,14,0,0)) == .midnight, true)
 
+print("— 炼狱模式预览 —")
+var demo = InfernoPlayback()
+check("默认可直接点小恶魔", demo.stage == .imp && demo.stage.readout(elapsed: 0).scene.showsImp, true)
+let samples = InfernoPreviewStage.allCases.map { $0.readout(elapsed: 0) }
+check("预览包含六个阶段、角色和整点演出", samples.map { $0.scene.phase } ==
+      [.day, .sunset, .lava, .lava, .depths, .depths, .endless, .spirit], true)
+check("预览在 21 点才出现小恶魔", samples.map { $0.scene.showsImp } ==
+      [false, false, false, true, true, true, true, true], true)
+check("模拟白班 10 到 19 点，跨午夜正常累计", samples.first?.seconds == 18000 &&
+      samples.first?.isOffWork == false && samples.last?.seconds == 18000 &&
+      samples.last?.isOffWork == true, true)
+let show = (0...14).map { InfernoPreviewStage.falseFinish.readout(elapsed: $0) }
+let beats: [CardScene.Beat?] = [.countdown(5), .countdown(4), .countdown(3), .countdown(2), .countdown(1),
+                                .celebrate, .celebrate, .glitch, .glitch, .loading, .loading, .reveal, .reveal, .reveal, nil]
+check("预览从五秒倒数演到隐藏关卡，绿卡两秒", show.map { $0.scene.beat } == beats, true)
+check("彩蛋保留连续加时与进度", show.map { $0.seconds } == Array(14395...14409) &&
+      show[5].progress > 1 && show[6].progress > show[5].progress, true)
+demo.toggleTour()
+var tour = [demo.stage]
+var tourBeats: [CardScene.Beat?] = []
+for _ in 0..<58 {
+    if demo.stage == .falseFinish { tourBeats.append(demo.stage.readout(elapsed: demo.elapsed).scene.beat) }
+    demo.tick()
+    if tour.last != demo.stage { tour.append(demo.stage) }
+}
+check("连播遍历所有场景后停在午夜", tour == InfernoPreviewStage.allCases && !demo.continuous, true)
+check("连播完整保留彩蛋", tourBeats == beats + [nil], true)
+demo.toggleTour()
+demo.tick()
+demo.select(.falseFinish)
+demo.tick()
+demo.select(.falseFinish)
+check("手选和重播中断连播并从第一秒开始", !demo.continuous && demo.elapsed == 0 && demo.stage == .falseFinish, true)
+demo.toggleTour()
+demo.tick()
+demo.toggleTour()
+check("停止连播保留当前画面", demo.stage == .day && !demo.continuous && demo.elapsed == 1, true)
+
 print("— 启动是否算开机登录 —")
 let login = d(2026,11,13,9,48)
 check("登录时打开 + 登录后 1 分钟启动 → 算", WorkTimerModel.launchCountsAsLogin(

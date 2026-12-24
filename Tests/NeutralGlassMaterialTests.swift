@@ -30,6 +30,14 @@ check("设置采用可见的分层玻璃透明度", settings.contains("windowTin
 check("设置卡片不使用外轮廓描边", !settings.contains(".strokeBorder(palette.cardStroke, lineWidth: 0.8)"))
 check("外观页提供主题色选择器", settings.contains("SettingsRow(\"主题色\")") &&
       settings.contains("AccentColorPicker(model: model)"))
+check("预览位于主题色和倒计时样式之间", {
+    guard let accent = settings.range(of: #"SettingsRow("主题色")"#),
+          let preview = settings.range(of: #"SettingsRow("炼狱模式")"#),
+          let styles = settings.range(of: #"SettingsHeader("倒计时样式")"#) else { return false }
+    return accent.upperBound < preview.lowerBound && preview.upperBound < styles.lowerBound
+}())
+check("下班时间行只显示时间", settings.contains(#"SettingsRow("下班时间")"#) &&
+      settings.contains("ValueText(model.ruleEndText)"))
 check("倒计时继续使用视觉效果背景", widget.contains("VisualEffectBackground") &&
       widget.contains("view.blendingMode = .behindWindow"))
 check("倒计时使用可见的中性玻璃底色", widget.contains("Color(red: 0.96, green: 0.955, blue: 0.94).opacity(0.42)") &&

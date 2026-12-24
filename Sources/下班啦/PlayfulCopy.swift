@@ -435,7 +435,11 @@ enum InfernoShift: Int, CaseIterable {
 
     // 交互文案按时段独立洗牌，桌面和菜单栏共用一副牌。
     private static let replies = Dictionary(uniqueKeysWithValues: allCases.map { ($0, CopyDeck($0.comments)) })
-    func reply() -> String { Self.replies[self]!.draw() }
+    // 在预览里点角色不会消耗真实加班时的回复。
+    private static let previewReplies = Dictionary(uniqueKeysWithValues: allCases.map { ($0, CopyDeck($0.comments)) })
+    func reply(preview: Bool = false) -> String {
+        (preview ? Self.previewReplies : Self.replies)[self]!.draw()
+    }
 
     private var comments: [String] {
         switch self {

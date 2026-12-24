@@ -34,7 +34,11 @@ for phase in InfernoShift.allCases {
     for line in phase.captions {
         precondition(line.count <= 11 && linesByHour.insert(line).inserted)
     }
-    let firstFour = (0..<4).map { _ in phase.reply() }
-    precondition(Set(firstFour).count == 4)
+    var live = Set<String>()
+    var preview = Set<String>()
+    for _ in 0..<4 {
+        precondition(live.insert(phase.reply()).inserted)
+        precondition(preview.insert(phase.reply(preview: true)).inserted)
+    }
 }
 print("炼狱短评共 \(linesByHour.count) 条，首轮长评无重复。")

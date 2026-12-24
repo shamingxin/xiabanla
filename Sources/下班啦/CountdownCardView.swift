@@ -56,6 +56,7 @@ enum Metrics {
 
 /// 卡片上可触发的操作，由 AppDelegate 提供
 struct CardActions {
+    let startWork: () -> Void
     var openSettings: () -> Void = {}
     var showWindow: () -> Void = {}
     /// 只有桌面小窗才有关闭/最小化；为 nil 时不显示红黄绿按钮
@@ -70,10 +71,33 @@ struct CardActions {
 /// - 已下班：显示累计加时，进度可以超过 100%。
 struct CountdownCardView: View {
     @ObservedObject var model: WorkTimerModel
+    let actions: CardActions
+
+    var body: some View {
+        let reading = model.cardReadout
+        WidgetContainer(scene: reading.scene, mode: model.background) {
+            CountdownFace(model: reading, countdownStyle: model.countdownStyle, actions: actions)
+        }
+        .contextMenu {
+            Button("设置…", action: actions.openSettings)
+            Button("显示桌面小窗", action: actions.showWindow)
+            if let close = actions.closeWindow {
+                Button("关闭桌面小窗", action: close)
+            }
+            Divider()
+            Button("退出下班啦", action: actions.quit)
+        }
+    }
+}
+
+/// 菜单栏、桌面和设置预览共用数字、标题、互动与进度条。
+struct CountdownFace: View {
+    let model: CountdownReadout
+    let countdownStyle: CountdownStyle
+    var actions: CardActions?
     @Environment(\.cardPalette) var palette
     @Environment(\.cardScene) private var scene
     @Environment(\.accessibilityReduceMotion) private var reduced
-    var actions = CardActions()
 
     private var digitColor: Color {
         model.isOffWork ? palette.overtime : palette.digit
@@ -84,7 +108,7 @@ struct CountdownCardView: View {
         if model.isResting || model.isWaitingForUnlock || !model.hasStarted { return ("--", "--", "--") }
         // 假下班只替换表盘两秒。下方保留真实加时，菜单栏和工时记录不受影响。
         if scene.beat == .celebrate && !reduced { return ("00", "00", "00") }
-        let s = model.isOffWork ? model.overtimeSeconds : model.remainingSeconds
+        let s = model.seconds
         return (String(format: "%02d", s / 3600),
                 String(format: "%02d", (s % 3600) / 60),
                 String(format: "%02d", s % 60))
@@ -93,13 +117,13 @@ struct CountdownCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 14) {
-                if let close = actions.closeWindow {
-                    WindowControls(close: close, minimize: actions.minimizeWindow)
+                if let close = actions?.closeWindow {
+                    WindowControls(close: close, minimize: actions?.minimizeWindow)
                 }
                 header
             }
             Group {
-                switch model.countdownStyle {
+                switch countdownStyle {
                 case .flip:
                     HStack(spacing: Metrics.tileGap) {
                         FlipTile(value: parts.0, color: digitColor, label: "小时")
@@ -139,29 +163,20 @@ struct CountdownCardView: View {
                     .foregroundStyle(palette.faint).frame(maxWidth: .infinity, minHeight: 48)
             } else if model.hasStarted {
                 progressFooter
-            } else {
-                startFooter
+            } else if let actions {
+                startFooter(actions: actions)
             }
         }
         .padding(.horizontal, Metrics.horizontalPadding)
-        .padding(.top, actions.closeWindow != nil ? 16 : Metrics.verticalPadding)
+        .padding(.top, actions?.closeWindow != nil ? 16 : Metrics.verticalPadding)
         .padding(.bottom, Metrics.verticalPadding)
         .fixedSize()
         .overlay(alignment: .topLeading) {
             if scene.showsImp {
-                ImpInteraction(shift: .at(model.now), desktop: actions.closeWindow != nil)
+                ImpInteraction(shift: .at(model.now), desktop: actions?.closeWindow != nil, preview: actions == nil)
             }
         }
         .animation(.easeInOut(duration: 0.3), value: model.isOffWork)
-        .contextMenu {
-            Button("设置…", action: actions.openSettings)
-            Button("显示桌面小窗", action: actions.showWindow)
-            if let close = actions.closeWindow {
-                Button("关闭桌面小窗", action: close)
-            }
-            Divider()
-            Button("退出下班啦", action: actions.quit)
-        }
     }
 
     /// 灵动岛风格两组数字间的圆点分隔符
@@ -206,10 +221,13 @@ struct CountdownCardView: View {
                     .foregroundStyle(palette.label)
             }
             Spacer()
-            SettingsGearButton(action: actions.openSettings)
-                .background(Circle().fill(Color.black.opacity(scene.themed ? 0.52 : 0)))
+            if let actions {
+                SettingsGearButton(action: actions.openSettings)
+                    .background(Circle().fill(Color.black.opacity(scene.themed ? 0.52 : 0)))
+            }
         }
         .font(.system(size: 14, weight: .medium))
+        .frame(minHeight: 28)
     }
 
     private var stageTitle: String {
@@ -241,7 +259,9 @@ struct CountdownCardView: View {
         case .reveal: return scene.phase.rawValue
         case nil: break
         }
-        if scene.imp { return model.infernoCaption }
+        if scene.imp {
+            return InfernoShift.caption(at: model.now, workday: WorkTimerModel.workdayBase(for: model.now))
+        }
         let deck = scene.phase == .sunset ? PlayfulCopy.sunset : PlayfulCopy.lava
         let now = Calendar.current.dateComponents([.hour, .minute], from: model.now)
         return deck[((now.hour ?? 0) * 2 + (now.minute ?? 0) / 30) % deck.count]
@@ -249,9 +269,9 @@ struct CountdownCardView: View {
 
     // MARK: - 底部：未开始
 
-    private var startFooter: some View {
+    private func startFooter(actions: CardActions) -> some View {
         VStack(spacing: 12) {
-            Button(action: { model.startWork() }) {
+            Button(action: actions.startWork) {
                 Text("开始上班")
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(palette.digit)
@@ -314,9 +334,8 @@ struct CountdownCardView: View {
 
     /// 「09:44 到 · 19:00 下班」；固定模式没填到岗时显示「10:00 上班 · 19:00 下班」
     private var footerText: String {
-        if scene.beat == .celebrate { return "实际加时  +" + WorkTimerModel.clock(model.overtimeSeconds) }
-        if model.hasArrived { return "\(model.startTimeText) 到 · \(model.endTimeText) 下班" }
-        return "\(model.ruleStartText) 上班 · \(model.endTimeText) 下班"
+        if scene.beat == .celebrate { return "实际加时  +" + WorkTimerModel.clock(model.seconds) }
+        return model.schedule
     }
 }
 
@@ -324,6 +343,7 @@ struct CountdownCardView: View {
 private struct ImpInteraction: View {
     let shift: InfernoShift
     let desktop: Bool
+    let preview: Bool
     @State private var taps = 0
     @State private var comment: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -355,7 +375,7 @@ private struct ImpInteraction: View {
     private var interaction: some View {
         Button {
             taps += 1
-            comment = shift.reply()
+            comment = shift.reply(preview: preview)
         } label: {
             Color.clear.frame(width: 85, height: 72).contentShape(Rectangle())
         }
