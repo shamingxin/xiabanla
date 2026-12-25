@@ -193,6 +193,12 @@ selection.shift(-1, currentWorkday: nov26)
 check("翻到上周后保留所选周", selection.selectedDay(currentWorkday: nov27), date(19, 0))
 selection.shift(1, currentWorkday: nov26)
 check("翻回当前日期后恢复跟随", selection.selectedDay(currentWorkday: nov27), nov27)
+selection.period = .day
+selection.showWeek(containing: date(16, 0))
+check("从幸福手账跳转到所选的历史周", selection.selectedDay(currentWorkday: nov26), date(16, 0))
+check("从幸福手账进入按周查看", selection.period, .week)
+selection.showWeek(containing: nil)
+check("本周手账跳转后继续跟随当前工作日", selection.selectedDay(currentWorkday: nov27), nov27)
 
 let weeklyWater = WeeklyWaterIntakeSummary(dailyMilliliters: [900, 1200, 0, 500, 0, 0, 0], workedDays: 3)
 check("周饮水累计所有日期", weeklyWater.totalMilliliters, 2600)

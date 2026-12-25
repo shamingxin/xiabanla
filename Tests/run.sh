@@ -28,7 +28,7 @@ swiftc -target arm64-apple-macos13.0 -vfsoverlay "$TMP/vfs.yaml" -Xcc -ivfsoverl
 "$TMP/happiness-score-tests"
 cp Tests/HappinessResultPresentationTests.swift "$TMP/main.swift"
 swiftc -target arm64-apple-macos13.0 -vfsoverlay "$TMP/vfs.yaml" -Xcc -ivfsoverlay -Xcc "$TMP/vfs.yaml" \
-  "$TMP/main.swift" -o "$TMP/happiness-result-presentation-tests"
+  "$TMP/main.swift" Sources/下班啦/HappinessScore.swift Sources/下班啦/PlayfulCopy.swift Sources/下班啦/HappinessJournal.swift -o "$TMP/happiness-result-presentation-tests"
 "$TMP/happiness-result-presentation-tests"
 cp Tests/NeutralGlassMaterialTests.swift "$TMP/main.swift"
 swiftc -target arm64-apple-macos13.0 -vfsoverlay "$TMP/vfs.yaml" -Xcc -ivfsoverlay -Xcc "$TMP/vfs.yaml" \

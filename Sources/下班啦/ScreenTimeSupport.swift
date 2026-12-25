@@ -23,6 +23,12 @@ final class ScreenTimeState: ObservableObject {
         pinnedDay = nil
     }
 
+    /// 从幸福指数打开对应周，nil 表示继续跟随当前工作日。
+    func showWeek(containing day: Date?) {
+        pinnedDay = day
+        period = .week
+    }
+
     func shift(_ amount: Int, currentWorkday: Date) {
         let days = period == .day ? amount : amount * 7
         guard let day = Calendar.current.date(byAdding: .day, value: days,

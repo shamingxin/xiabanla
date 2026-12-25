@@ -174,7 +174,11 @@ struct SettingsView: View {
                         case .screenTime:
                             ScreenTimeView(model: model, state: screenTimeState, activity: reminders.activityStore, reminders: reminders)
                         case .happinessIndex:
-                            HappinessIndexView(activity: reminders.activityStore) {
+                            HappinessIndexView(activity: reminders.activityStore,
+                                               today: WorkTimerModel.workdayBase(for: model.now),
+                                               startedAt: model.todayStartTime,
+                                               isResting: model.isResting) { day in
+                                screenTimeState.showWeek(containing: day)
                                 navigation.selectedSection = .screenTime
                             }
                         case .reminderAnimations:

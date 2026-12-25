@@ -52,7 +52,7 @@ struct ScreenTimeView: View {
                 }
                 if period == .week {
                     HStack {
-                        Text("本周平均在岗").font(.system(size: 12)).foregroundStyle(.secondary)
+                        Text("\(weekName)平均在岗").font(.system(size: 12)).foregroundStyle(.secondary)
                         Spacer()
                         Text(duration(weekAverage)).font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit()
                     }.padding(.top, 4)
@@ -65,7 +65,7 @@ struct ScreenTimeView: View {
             if reminders.waterTrackingEnabled {
               VStack(alignment: .leading, spacing: 0) {
                 SettingsHeader(waterTitle)
-                WaterIntakeCard(period: period,
+                WaterIntakeCard(period: period, weekName: weekName,
                                 daySummary: waterIntakeSummary,
                                 weeklySummary: weeklyWaterIntakeSummary,
                                 showQuickAdd: period == .day,
@@ -115,13 +115,19 @@ struct ScreenTimeView: View {
     private var period: Period { state.period }
     private var currentWorkday: Date { WorkTimerModel.workdayBase(for: model.now) }
     private var selectedDay: Date { state.selectedDay(currentWorkday: currentWorkday) }
-    private var primaryTitle: String { period == .day ? (isCurrentWorkdaySelected ? "今日在岗时间" : "\(selectedDay.formatted(.dateTime.month().day())) 在岗时间") : "本周在岗时间" }
-    private var waterTitle: String { period == .day ? (isCurrentWorkdaySelected ? "今日饮水量" : "\(selectedDay.formatted(.dateTime.month().day())) 饮水量") : "本周饮水量" }
+    private var isCurrentWeek: Bool {
+        let distance = calendar.dateComponents([.day], from: weekStart, to: currentWorkday).day ?? 0
+        return (0..<7).contains(distance)
+    }
+    private var weekName: String { isCurrentWeek ? "本周" : "当周" }
+    private var previousWeekName: String { isCurrentWeek ? "上周" : "前一周" }
+    private var primaryTitle: String { period == .day ? (isCurrentWorkdaySelected ? "今日在岗时间" : "\(selectedDay.formatted(.dateTime.month().day())) 在岗时间") : "\(weekName)在岗时间" }
+    private var waterTitle: String { period == .day ? (isCurrentWorkdaySelected ? "今日饮水量" : "\(selectedDay.formatted(.dateTime.month().day())) 饮水量") : "\(weekName)饮水量" }
     private var primarySeconds: TimeInterval { period == .day ? (dailyPresenceSummary.creditedSeconds ?? 0) : weekValues.reduce(0, +) }
     private var primaryDurationText: String {
         period == .day ? dailyPresenceSummary.creditedSeconds.map(duration) ?? "未记录" : duration(primarySeconds)
     }
-    private var compareTitle: String { period == .day ? "与昨天比" : "与上周比" }
+    private var compareTitle: String { period == .day ? "与昨天比" : "与\(previousWeekName)比" }
     private var compareReference: TimeInterval {
         if period == .day { return workSeconds(on: calendar.date(byAdding: .day, value: -1, to: selectedDay)!) }
         return (1...7).reduce(0) { total, offset in
@@ -130,9 +136,9 @@ struct ScreenTimeView: View {
     }
     private var compareHasData: Bool { period == .day ? dailyPresenceSummary.creditedSeconds != nil && compareReference > 0 : compareReference > 0 }
     private var compareText: String {
-        guard compareHasData else { return period == .day ? "暂无昨天数据" : "暂无上周数据" }
+        guard compareHasData else { return period == .day ? "暂无昨天数据" : "暂无\(previousWeekName)数据" }
         let change = Int(((primarySeconds - compareReference) / compareReference * 100).rounded())
-        if change == 0 { return period == .day ? "与昨天持平" : "与上周持平" }
+        if change == 0 { return period == .day ? "与昨天持平" : "与\(previousWeekName)持平" }
         return change > 0 ? "多 \(change)%" : "少 \(-change)%"
     }
     private var weekStart: Date {
@@ -292,6 +298,7 @@ private struct DailyPresenceMetrics: View {
 
 private struct WaterIntakeCard: View {
     let period: ScreenTimePeriod
+    let weekName: String
     let daySummary: WaterIntakeSummary
     let weeklySummary: WeeklyWaterIntakeSummary
     let showQuickAdd: Bool
@@ -315,7 +322,7 @@ private struct WaterIntakeCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(period == .day ? "已饮用" : "本周累计")
+                    Text(period == .day ? "已饮用" : "\(weekName)累计")
                         .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
                     HStack(alignment: .lastTextBaseline, spacing: 5) {
                         Text(total.formatted())
@@ -345,7 +352,7 @@ private struct WaterIntakeCard: View {
                                 progress: progress, moving: period == .day && canAdd,
                                 percentage: period == .day ? daySummary.percentage : nil)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(period == .day ? "饮水目标完成 \(daySummary.percentage)%" : "本周饮水进度")
+                    .accessibilityLabel(period == .day ? "饮水目标完成 \(daySummary.percentage)%" : "\(weekName)饮水进度")
                     .padding(.horizontal, 2)
             }
             .padding(.horizontal, 20)
@@ -493,7 +500,7 @@ private struct WorkWeekChart: View {
                     .offset(y: averageY - geo.size.height / 2)
             }
         }
-    }.accessibilityLabel("本周每天在岗时间") }
+    }.accessibilityLabel("每天在岗时间") }
 
     private func duration(_ seconds: TimeInterval) -> String {
         "\(Int(seconds / 3600)) 小时"
